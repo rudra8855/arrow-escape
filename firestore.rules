@@ -1,0 +1,338 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // DEFAULT DENY CATCH-ALL
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // CORE HELPER FUNCTIONS
+    // =========================================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function isBootstrapAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email == 'beherarudra1999@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin()
+        || (isAuthenticated()
+            && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEntitlements(ent) {
+      return ent is map
+        && ent.keys().hasOnly(['removeAds', 'premiumPack'])
+        && ent.removeAds is bool
+        && ent.premiumPack is bool;
+    }
+
+    function isValidPlayerData(data, uid) {
+      return data.keys().hasOnly([
+          'uid', 'playerId', 'displayName', 'email', 'role',
+          'coins', 'hintsRemaining', 'entitlements', 'adFreeUntilMs',
+          'equippedSkin', 'equippedTheme',
+          'currentLevel', 'completedLevels', 'totalArrowsCleared', 'bestStreak',
+          'dailyRewardLastClaimed', 'adConsent', 'lastPurchaseId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && isValidString(data.playerId, 4, 64)
+        && isValidString(data.displayName, 1, 80)
+        && (!('email' in data) || isValidString(data.email, 0, 160))
+        && (data.role == 'player' || data.role == 'admin')
+        && data.coins is int && data.coins >= 0 && data.coins <= 1000000
+        && data.hintsRemaining is int && data.hintsRemaining >= 0 && data.hintsRemaining <= 99
+        && isValidEntitlements(data.entitlements)
+        && (!('adFreeUntilMs' in data) || (data.adFreeUntilMs is int && data.adFreeUntilMs >= 0))
+        && isValidString(data.equippedSkin, 1, 40)
+        && isValidString(data.equippedTheme, 1, 40)
+        && data.currentLevel is int && data.currentLevel >= 1 && data.currentLevel <= 100000
+        && data.completedLevels is list && data.completedLevels.size() <= 5000
+        && data.totalArrowsCleared is int && data.totalArrowsCleared >= 0
+        && data.bestStreak is int && data.bestStreak >= 0
+        && (!('dailyRewardLastClaimed' in data) || isValidString(data.dailyRewardLastClaimed, 0, 32))
+        && data.adConsent in ['unset', 'personalized', 'non_personalized', 'essential_only']
+        && (!('lastPurchaseId' in data) || isValidString(data.lastPurchaseId, 0, 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, txId) {
+      return isValidId(txId)
+        && data.keys().hasOnly([
+          'txId', 'uid', 'type', 'amount', 'balanceAfter',
+          'source', 'idempotencyKey', 'verifiedByServer', 'createdAt'
+        ])
+        && data.txId == txId
+        && isValidString(data.uid, 1, 128)
+        && data.type in [
+          'level_complete', 'daily_reward', 'rewarded_ad',
+          'achievement', 'purchase_credit', 'store_spend', 'admin_adjustment'
+        ]
+        && data.amount is int && data.amount >= -500 && data.amount <= 500
+        && data.balanceAfter is int && data.balanceAfter >= 0
+        && isValidString(data.source, 1, 120)
+        && isValidString(data.idempotencyKey, 4, 128)
+        && data.verifiedByServer is bool
+        && data.createdAt == request.time;
+    }
+
+    function isValidPurchase(data, purchaseId) {
+      return isValidId(purchaseId)
+        && data.keys().hasOnly([
+          'purchaseId', 'uid', 'platform', 'provider', 'productId',
+          'amountInr', 'currency', 'status',
+          'providerOrderId', 'providerPaymentId', 'serverSignature',
+          'sandbox', 'createdAt'
+        ])
+        && data.purchaseId == purchaseId
+        && isValidString(data.uid, 1, 128)
+        && data.platform in ['web', 'android']
+        && data.provider in ['razorpay', 'razorpay_sandbox', 'google_play', 'google_play_sandbox']
+        && data.productId in ['remove_ads', 'premium_pack', 'coins_100', 'coins_500']
+        && data.amountInr is number && data.amountInr >= 1 && data.amountInr <= 100000
+        && data.currency in ['INR', 'USD']
+        && data.status in ['verified', 'pending', 'cancelled', 'failed', 'refunded', 'revoked']
+        && isValidString(data.providerOrderId, 4, 128)
+        && isValidString(data.providerPaymentId, 4, 128)
+        && isValidString(data.serverSignature, 16, 256)
+        && data.sandbox is bool
+        && data.createdAt == request.time;
+    }
+
+    function isValidMonetizationConfig(data) {
+      return data.keys().hasOnly([
+          'adsEnabledWeb', 'adsEnabledAndroid', 'bannerEnabledAndroid',
+          'interstitialFirstAfterLevel', 'interstitialMinLevelsBetween', 'interstitialMaxPerSession',
+          'rewardCoinsLevelComplete', 'rewardCoinsDaily', 'rewardCoinsAd',
+          'youtubePromoVideoUrl', 'youtubeChannelName', 'youtubeChannelUrl',
+          'youtubeWatchSeconds', 'youtubeAdFreeHours',
+          'pricesInr', 'updatedAt'
+        ])
+        && data.adsEnabledWeb is bool
+        && data.adsEnabledAndroid is bool
+        && data.bannerEnabledAndroid is bool
+        && data.interstitialFirstAfterLevel is int && data.interstitialFirstAfterLevel >= 1 && data.interstitialFirstAfterLevel <= 50
+        && data.interstitialMinLevelsBetween is int && data.interstitialMinLevelsBetween >= 1 && data.interstitialMinLevelsBetween <= 50
+        && data.interstitialMaxPerSession is int && data.interstitialMaxPerSession >= 0 && data.interstitialMaxPerSession <= 20
+        && data.rewardCoinsLevelComplete is int && data.rewardCoinsLevelComplete >= 0 && data.rewardCoinsLevelComplete <= 100
+        && data.rewardCoinsDaily is int && data.rewardCoinsDaily >= 0 && data.rewardCoinsDaily <= 200
+        && data.rewardCoinsAd is int && data.rewardCoinsAd >= 0 && data.rewardCoinsAd <= 200
+        && (!('youtubePromoVideoUrl' in data) || isValidString(data.youtubePromoVideoUrl, 0, 200))
+        && (!('youtubeChannelName' in data) || isValidString(data.youtubeChannelName, 0, 80))
+        && (!('youtubeChannelUrl' in data) || isValidString(data.youtubeChannelUrl, 0, 200))
+        && (!('youtubeWatchSeconds' in data) || (data.youtubeWatchSeconds is int && data.youtubeWatchSeconds >= 10 && data.youtubeWatchSeconds <= 600))
+        && (!('youtubeAdFreeHours' in data) || (data.youtubeAdFreeHours is int && data.youtubeAdFreeHours >= 1 && data.youtubeAdFreeHours <= 168))
+        && data.pricesInr is map
+        && data.pricesInr.keys().hasOnly(['coins_100', 'coins_500'])
+        && data.pricesInr.coins_100 is int && data.pricesInr.coins_100 >= 1 && data.pricesInr.coins_100 <= 10000
+        && data.pricesInr.coins_500 is int && data.pricesInr.coins_500 >= 1 && data.pricesInr.coins_500 <= 10000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAnalyticsDoc(data, dayId) {
+      return isValidId(dayId)
+        && data.keys().hasOnly([
+          'dayId', 'gameStarts', 'levelsCompleted', 'levelsFailed',
+          'interstitialImpressions', 'rewardedAttempts', 'rewardedCompletions',
+          'storeVisits', 'purchasesCount', 'revenueInr', 'activePlayerIds', 'updatedAt'
+        ])
+        && data.dayId == dayId
+        && data.gameStarts is int && data.gameStarts >= 0
+        && data.levelsCompleted is int && data.levelsCompleted >= 0
+        && data.levelsFailed is int && data.levelsFailed >= 0
+        && data.interstitialImpressions is int && data.interstitialImpressions >= 0
+        && data.rewardedAttempts is int && data.rewardedAttempts >= 0
+        && data.rewardedCompletions is int && data.rewardedCompletions >= 0
+        && data.storeVisits is int && data.storeVisits >= 0
+        && data.purchasesCount is int && data.purchasesCount >= 0
+        && data.revenueInr is number && data.revenueInr >= 0
+        && (!('activePlayerIds' in data) || (data.activePlayerIds is list && data.activePlayerIds.size() <= 10000))
+        && data.updatedAt == request.time;
+    }
+
+    // =========================================================================
+    // PLAYERS COLLECTION (Private PII & Game State)
+    // =========================================================================
+    match /players/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(uid)
+        && isValidPlayerData(request.resource.data, uid)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(uid)
+            && request.resource.data.role == 'player'
+            && request.resource.data.coins <= 50
+            && request.resource.data.entitlements.removeAds == false
+            && request.resource.data.entitlements.premiumPack == false
+            && (!('adFreeUntilMs' in request.resource.data) || request.resource.data.adFreeUntilMs == 0)
+          )
+        );
+
+      allow update: if isValidId(uid)
+        && isValidPlayerData(request.resource.data, uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.playerId == resource.data.playerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(uid)
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.coins <= resource.data.coins + 500
+            && request.resource.data.entitlements.removeAds == resource.data.entitlements.removeAds
+            && request.resource.data.entitlements.premiumPack == resource.data.entitlements.premiumPack
+            && (!('adFreeUntilMs' in request.resource.data)
+                || request.resource.data.adFreeUntilMs <= request.time.toMillis() + 604800000)
+          )
+        );
+
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // =========================================================================
+    // ADMINS REGISTRY
+    // =========================================================================
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(uid) && isAdmin();
+    }
+
+    // =========================================================================
+    // COIN TRANSACTIONS LEDGER (Immutable for non-admins)
+    // =========================================================================
+    match /transactions/{txId} {
+      allow get: if isValidId(txId)
+        && (isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid));
+      allow list: if isAdmin()
+        || (isAuthenticated() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidTransaction(request.resource.data, txId)
+        && (
+          isAdmin()
+          || (
+            isAuthenticated()
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.type != 'admin_adjustment'
+          )
+        );
+
+      allow update: if false;
+      allow delete: if isValidId(txId)
+        && (isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid));
+    }
+
+    // =========================================================================
+    // VERIFIED PURCHASES RECEIPTS
+    // =========================================================================
+    match /purchases/{purchaseId} {
+      allow get: if isValidId(purchaseId)
+        && (isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid));
+      allow list: if isAdmin()
+        || (isAuthenticated() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidPurchase(request.resource.data, purchaseId)
+        && (
+          isAdmin()
+          || (
+            isAuthenticated()
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.status in ['verified', 'pending']
+          )
+        );
+
+      allow update: if isValidId(purchaseId) && isAdmin();
+      allow delete: if isValidId(purchaseId) && isAdmin();
+    }
+
+    // =========================================================================
+    // PUBLIC MONETIZATION CONFIG (Read-only for players, Admin-writable)
+    // =========================================================================
+    match /config/{configId} {
+      allow get: if isValidId(configId) && configId == 'monetization';
+      allow list: if isAdmin();
+      allow create, update: if isValidId(configId)
+        && configId == 'monetization'
+        && isAdmin()
+        && isValidMonetizationConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // DAILY ANALYTICS AGGREGATES
+    // =========================================================================
+    match /analytics_daily/{dayId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidAnalyticsDoc(request.resource.data, dayId)
+        && (
+          isAdmin()
+          || (
+            isAuthenticated()
+            && request.resource.data.gameStarts <= 5
+            && request.resource.data.levelsCompleted <= 5
+            && request.resource.data.levelsFailed <= 5
+            && request.resource.data.interstitialImpressions <= 5
+            && request.resource.data.rewardedAttempts <= 5
+            && request.resource.data.rewardedCompletions <= 5
+            && request.resource.data.storeVisits <= 5
+            && request.resource.data.purchasesCount <= 2
+            && request.resource.data.revenueInr <= 1000
+          )
+        );
+      allow update: if isValidAnalyticsDoc(request.resource.data, dayId)
+        && (
+          isAdmin()
+          || (
+            isAuthenticated()
+            && request.resource.data.gameStarts >= resource.data.gameStarts
+            && request.resource.data.gameStarts <= resource.data.gameStarts + 5
+            && request.resource.data.levelsCompleted >= resource.data.levelsCompleted
+            && request.resource.data.levelsCompleted <= resource.data.levelsCompleted + 5
+            && request.resource.data.levelsFailed >= resource.data.levelsFailed
+            && request.resource.data.levelsFailed <= resource.data.levelsFailed + 5
+            && request.resource.data.interstitialImpressions >= resource.data.interstitialImpressions
+            && request.resource.data.interstitialImpressions <= resource.data.interstitialImpressions + 5
+            && request.resource.data.rewardedAttempts >= resource.data.rewardedAttempts
+            && request.resource.data.rewardedAttempts <= resource.data.rewardedAttempts + 5
+            && request.resource.data.rewardedCompletions >= resource.data.rewardedCompletions
+            && request.resource.data.rewardedCompletions <= resource.data.rewardedCompletions + 5
+            && request.resource.data.storeVisits >= resource.data.storeVisits
+            && request.resource.data.storeVisits <= resource.data.storeVisits + 5
+            && request.resource.data.purchasesCount >= resource.data.purchasesCount
+            && request.resource.data.purchasesCount <= resource.data.purchasesCount + 2
+            && request.resource.data.revenueInr >= resource.data.revenueInr
+            && request.resource.data.revenueInr <= resource.data.revenueInr + 1000
+          )
+        );
+      allow delete: if isValidId(dayId) && isAdmin();
+    }
+  }
+}

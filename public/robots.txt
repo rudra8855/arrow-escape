@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://arrow-escape-3133.ai.studio/sitemap.xml

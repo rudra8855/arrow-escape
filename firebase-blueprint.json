@@ -1,0 +1,197 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Cloud profile, progress, virtual currency balance, cosmetics, and 24-hour YouTube ad-free pass for an Arrow Escape player.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "playerId": { "type": "string", "description": "Human-friendly unique Arrow Escape player ID" },
+        "displayName": { "type": "string", "description": "Player display name" },
+        "email": { "type": "string", "format": "email", "description": "Owner private email address" },
+        "role": { "type": "string", "enum": ["player", "admin"], "description": "RBAC role" },
+        "coins": { "type": "integer", "description": "Current virtual coin balance (non-negative)" },
+        "hintsRemaining": { "type": "integer", "description": "Available hints count" },
+        "entitlements": {
+          "type": "object",
+          "properties": {
+            "removeAds": { "type": "boolean" },
+            "premiumPack": { "type": "boolean" }
+          },
+          "required": ["removeAds", "premiumPack"]
+        },
+        "adFreeUntilMs": { "type": "integer", "description": "Epoch milliseconds until 1-day YouTube ad-free pass expires" },
+        "equippedSkin": { "type": "string", "description": "Equipped arrow skin ID" },
+        "equippedTheme": { "type": "string", "description": "Equipped board theme ID" },
+        "currentLevel": { "type": "integer" },
+        "completedLevels": { "type": "array", "items": { "type": "integer" } },
+        "totalArrowsCleared": { "type": "integer" },
+        "bestStreak": { "type": "integer" },
+        "dailyRewardLastClaimed": { "type": "string" },
+        "adConsent": { "type": "string", "enum": ["unset", "personalized", "non_personalized", "essential_only"] },
+        "lastPurchaseId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "playerId",
+        "displayName",
+        "role",
+        "coins",
+        "hintsRemaining",
+        "entitlements",
+        "equippedSkin",
+        "equippedTheme",
+        "currentLevel",
+        "completedLevels",
+        "totalArrowsCleared",
+        "bestStreak",
+        "adConsent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Authorized administrator registry document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "CoinTransaction": {
+      "title": "CoinTransaction",
+      "description": "Immutable virtual coin and reward ledger entry.",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string" },
+        "uid": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": ["level_complete", "daily_reward", "rewarded_ad", "achievement", "purchase_credit", "store_spend", "admin_adjustment"]
+        },
+        "amount": { "type": "integer" },
+        "balanceAfter": { "type": "integer" },
+        "source": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "verifiedByServer": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txId", "uid", "type", "amount", "balanceAfter", "source", "idempotencyKey", "verifiedByServer", "createdAt"]
+    },
+    "PurchaseReceipt": {
+      "title": "PurchaseReceipt",
+      "description": "Verified web (Razorpay) or Android (Google Play Billing) purchase receipt.",
+      "type": "object",
+      "properties": {
+        "purchaseId": { "type": "string" },
+        "uid": { "type": "string" },
+        "platform": { "type": "string", "enum": ["web", "android"] },
+        "provider": { "type": "string", "enum": ["razorpay", "razorpay_sandbox", "google_play", "google_play_sandbox"] },
+        "productId": { "type": "string", "enum": ["coins_100", "coins_500"] },
+        "amountInr": { "type": "number" },
+        "currency": { "type": "string" },
+        "status": { "type": "string", "enum": ["verified", "pending", "cancelled", "failed", "refunded", "revoked"] },
+        "providerOrderId": { "type": "string" },
+        "providerPaymentId": { "type": "string" },
+        "serverSignature": { "type": "string" },
+        "sandbox": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["purchaseId", "uid", "platform", "provider", "productId", "amountInr", "currency", "status", "providerOrderId", "providerPaymentId", "serverSignature", "sandbox", "createdAt"]
+    },
+    "MonetizationConfig": {
+      "title": "MonetizationConfig",
+      "description": "Admin-configurable public monetization settings (prices, ad rules, and YouTube 1-day ad-free video promo). Contains zero secrets.",
+      "type": "object",
+      "properties": {
+        "adsEnabledWeb": { "type": "boolean" },
+        "adsEnabledAndroid": { "type": "boolean" },
+        "bannerEnabledAndroid": { "type": "boolean" },
+        "interstitialFirstAfterLevel": { "type": "integer" },
+        "interstitialMinLevelsBetween": { "type": "integer" },
+        "interstitialMaxPerSession": { "type": "integer" },
+        "rewardCoinsLevelComplete": { "type": "integer" },
+        "rewardCoinsDaily": { "type": "integer" },
+        "rewardCoinsAd": { "type": "integer" },
+        "youtubePromoVideoUrl": { "type": "string", "maxLength": 200 },
+        "youtubeChannelName": { "type": "string", "maxLength": 80 },
+        "youtubeChannelUrl": { "type": "string", "maxLength": 200 },
+        "youtubeWatchSeconds": { "type": "integer" },
+        "youtubeAdFreeHours": { "type": "integer" },
+        "pricesInr": {
+          "type": "object",
+          "properties": {
+            "coins_100": { "type": "integer" },
+            "coins_500": { "type": "integer" }
+          },
+          "required": ["coins_100", "coins_500"]
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "adsEnabledWeb",
+        "adsEnabledAndroid",
+        "bannerEnabledAndroid",
+        "interstitialFirstAfterLevel",
+        "interstitialMinLevelsBetween",
+        "interstitialMaxPerSession",
+        "rewardCoinsLevelComplete",
+        "rewardCoinsDaily",
+        "rewardCoinsAd",
+        "pricesInr",
+        "updatedAt"
+      ]
+    },
+    "DailyAnalytics": {
+      "title": "DailyAnalytics",
+      "description": "Daily aggregate gameplay and monetization statistics keyed by YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "dayId": { "type": "string" },
+        "gameStarts": { "type": "integer" },
+        "levelsCompleted": { "type": "integer" },
+        "levelsFailed": { "type": "integer" },
+        "interstitialImpressions": { "type": "integer" },
+        "rewardedAttempts": { "type": "integer" },
+        "rewardedCompletions": { "type": "integer" },
+        "storeVisits": { "type": "integer" },
+        "purchasesCount": { "type": "integer" },
+        "revenueInr": { "type": "number" },
+        "activePlayerIds": { "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dayId", "gameStarts", "levelsCompleted", "levelsFailed", "interstitialImpressions", "rewardedAttempts", "rewardedCompletions", "storeVisits", "purchasesCount", "revenueInr", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/players/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Private player profile, progress, coin balance, and 24h YouTube ad-free pass owned by uid."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Trusted admin role registry."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/CoinTransaction" },
+      "description": "Immutable coin and reward transaction history."
+    },
+    "/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/PurchaseReceipt" },
+      "description": "Verified purchase receipts for Razorpay Web and Google Play Android."
+    },
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/MonetizationConfig" },
+      "description": "Public non-secret monetization & YouTube promo configuration writable only by admins."
+    },
+    "/analytics_daily/{dayId}": {
+      "schema": { "$ref": "#/entities/DailyAnalytics" },
+      "description": "Daily aggregate gameplay and monetization counters."
+    }
+  }
+}
