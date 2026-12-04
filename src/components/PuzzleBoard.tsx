@@ -13,6 +13,38 @@ interface EscapingArrowAnim {
   startTime: number;
   totalPathLen: number;
   exitDistance: number;
+  color: string;
+}
+
+const COLORFUL_ARROW_PALETTE_LIGHT = [
+  '#0077FF', // Vivid Azure
+  '#E11D48', // Ruby Rose
+  '#059669', // Emerald Green
+  '#D97706', // Amber Gold
+  '#7C3AED', // Electric Violet
+  '#0891B2', // Ocean Cyan
+  '#EA580C', // Tangerine Orange
+  '#DB2777', // Berry Magenta
+  '#2563EB', // Royal Cobalt
+  '#16A34A', // Leaf Green
+];
+
+const COLORFUL_ARROW_PALETTE_DARK = [
+  '#38BDF8', // Bright Sky
+  '#FB7185', // Coral Rose
+  '#34D399', // Mint Emerald
+  '#FBBF24', // Warm Gold
+  '#A78BFA', // Soft Violet
+  '#22D3EE', // Neon Cyan
+  '#FB923C', // Sunset Orange
+  '#F472B6', // Pink Blossom
+  '#60A5FA', // Electric Blue
+  '#4ADE80', // Vivid Lime
+];
+
+function getColorfulArrowHex(arrowId: number, isDark: boolean): string {
+  const palette = isDark ? COLORFUL_ARROW_PALETTE_DARK : COLORFUL_ARROW_PALETTE_LIGHT;
+  return palette[Math.abs(arrowId * 3 + 1) % palette.length];
 }
 
 interface BlockedArrowAnim {
@@ -284,17 +316,19 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
     if (!blocking) {
       // FREE! Start smooth polyline-uncoiling escape animation!
       const exitDist = Math.max(lv.width, lv.height) + 8;
+      const escColor = getColorfulArrowHex(arrow.id, propsRef.current.darkMode);
       escapingRef.current.push({
         arrow,
         startTime: now,
         totalPathLen: arrow.cells.length - 1,
         exitDistance: exitDist,
+        color: escColor,
       });
       ripplesRef.current.push({
         gx: tapGx,
         gy: tapGy,
         startTime: now,
-        color: '#0088FF',
+        color: escColor,
       });
       blockedRef.current.delete(arrow.id);
       onEsc(arrow);
@@ -344,9 +378,9 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
       if (points.length < 2) return;
 
       const vec = DIR_VECTORS[dir];
-      const strokeW = Math.max(2.2, cellSize * strokeRatio);
-      const headLen = Math.max(6.5, strokeW * 2.15);
-      const headHalfW = Math.max(4.6, strokeW * 1.48);
+      const strokeW = Math.max(3.2, cellSize * strokeRatio);
+      const headLen = Math.max(8, strokeW * 1.95);
+      const headHalfW = Math.max(5.8, strokeW * 1.38);
 
       const screenPts = points.map((p) => ({
         x: originX + p.x * cellSize,
@@ -354,8 +388,8 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
       }));
 
       const last = screenPts[screenPts.length - 1];
-      const tipX = last.x + vec.x * cellSize * 0.27;
-      const tipY = last.y + vec.y * cellSize * 0.27;
+      const tipX = last.x + vec.x * cellSize * 0.3;
+      const tipY = last.y + vec.y * cellSize * 0.3;
       const baseX = tipX - vec.x * headLen;
       const baseY = tipY - vec.y * headLen;
       const perpX = -vec.y;
@@ -455,17 +489,19 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
       const skin = getSkinSpec(curSkinId);
       const theme = getThemeSpec(curThemeId);
       const maxDim = Math.max(lv.width, lv.height);
-      const strokeRatio = maxDim >= 18 ? 0.22 : maxDim >= 13 ? 0.24 : 0.26;
+      // Thicker ("mota") bold arrow strokes for crisp, tactile visual pop
+      const strokeRatio = maxDim >= 18 ? 0.30 : maxDim >= 13 ? 0.33 : 0.36;
 
       const bgColor = isDark ? theme.darkBg : theme.lightBg;
+      const useColorful = curSkinId === 'classic';
       const inkColor = isDark ? skin.darkInk : skin.lightInk;
       const hoverColor = isDark ? skin.hoverDark : skin.hoverLight;
       const dotColor = isDark ? theme.darkDot : theme.lightDot;
       const guideLineColor = isDark ? theme.darkGuide : theme.lightGuide;
       const accentBlue = skin.escapeAccent;
-      const accentGlow = isDark ? 'rgba(56,189,248,0.28)' : 'rgba(0,136,255,0.22)';
+      const accentGlow = isDark ? 'rgba(56,189,248,0.32)' : 'rgba(0,136,255,0.24)';
       const errorRed = '#EF4444';
-      const errorGlow = 'rgba(239,68,68,0.22)';
+      const errorGlow = 'rgba(239,68,68,0.24)';
 
       // Clear background
       g.fillStyle = bgColor;
@@ -584,11 +620,16 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
         const blkAnim = blockedRef.current.get(arrow.id);
 
         let pts: Point2D[] = arrow.cells.map((c) => ({ x: c.x + 0.5, y: c.y + 0.5 }));
-        let color = isHint ? accentBlue : isHovered ? hoverColor : inkColor;
+        const baseColor = useColorful ? getColorfulArrowHex(arrow.id, isDark) : inkColor;
+        let color = isHint ? accentBlue : isHovered ? (useColorful ? baseColor : hoverColor) : baseColor;
         let glow: string | null = isHint
           ? isDark
-            ? `rgba(56,189,248,${0.18 + pulse * 0.18})`
-            : `rgba(0,136,255,${0.16 + pulse * 0.16})`
+            ? `rgba(56,189,248,${0.22 + pulse * 0.2})`
+            : `rgba(0,136,255,${0.2 + pulse * 0.18})`
+          : isHovered
+          ? isDark
+            ? 'rgba(255,255,255,0.16)'
+            : 'rgba(13,27,62,0.12)'
           : null;
 
         // Blocked recoil bump animation (280ms)
@@ -672,7 +713,7 @@ export const PuzzleBoard: React.FC<PuzzleBoardProps> = ({
             cellSize,
             originX,
             originY,
-            accentBlue,
+            esc.color || accentBlue,
             accentGlow,
             strokeRatio,
             alpha

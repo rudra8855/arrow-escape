@@ -334,8 +334,8 @@ function packArrowsDAG(
       }
     }
 
-    // Encourage some arrows to point into existing arrows when board is populated
-    if (preferBlocking && arrows.length >= 3 && outSet.size === 0 && rng() < 0.45) {
+    // Strongly encourage arrows to point into existing arrows for tougher interlocking puzzles
+    if (preferBlocking && arrows.length >= 2 && outSet.size === 0 && rng() < 0.72) {
       return false;
     }
 
@@ -387,15 +387,15 @@ function packArrowsDAG(
         const isStraight = dx === prevDx && dy === prevDy;
         const freeDeg = countFreeNeighbors(nx, ny, inPath);
         // Warnsdorff preference: hug walls & corners to minimize stranded holes
-        let score = (4 - freeDeg) * 1.4;
+        let score = (4 - freeDeg) * 1.45;
         // Straight vs turn rhythm tuned by difficulty
-        score += isStraight ? (1 - config.turnBias) * 2.4 : config.turnBias * 2.4;
-        // Slight bonus for legally crossing an existing arrow's exit ray (deepens puzzle!)
+        score += isStraight ? (1 - config.turnBias) * 2.4 : config.turnBias * 2.7;
+        // Stronger bonus for legally crossing an existing arrow's exit ray (deepens dependency chain!)
         if (rayLookup[ny][nx].size > 0) {
-          score += 1.25;
+          score += 2.1;
         }
         // Small random tiebreaker for organic variety
-        score += rng() * 1.65;
+        score += rng() * 1.35;
 
         candidates.push({ pt: { x: nx, y: ny }, dx, dy, score });
       }
@@ -442,8 +442,8 @@ function packArrowsDAG(
   shuffleInPlace(pass1Cells, rng);
   // Mix some center-first bias for deeper interlocking layers
   pass1Cells.sort((a, b) => {
-    const da = Math.hypot(a.x - cx, a.y - cy) + rng() * (width * 0.45);
-    const db = Math.hypot(b.x - cx, b.y - cy) + rng() * (width * 0.45);
+    const da = Math.hypot(a.x - cx, a.y - cy) + rng() * (width * 0.4);
+    const db = Math.hypot(b.x - cx, b.y - cy) + rng() * (width * 0.4);
     return da - db;
   });
 
@@ -459,7 +459,7 @@ function packArrowsDAG(
   }
 
   // Pass 2: Dense gap-fill pass (allows shorter 2..maxLen hooks to fill silhouette edges cleanly)
-  for (let round = 0; round < 2; round++) {
+  for (let round = 0; round < 3; round++) {
     const remaining = allMaskCells.filter((c) => cellOwner[c.y][c.x] === -1);
     if (remaining.length < 2) break;
     shuffleInPlace(remaining, rng);
@@ -467,7 +467,7 @@ function packArrowsDAG(
       if (cellOwner[pt.y][pt.x] !== -1) continue;
       shuffleInPlace(dirOrder, rng);
       for (const d of dirOrder) {
-        if (tryPlaceArrowAt(pt, d, 2, Math.max(4, Math.floor(config.maxLength * 0.75)), false)) {
+        if (tryPlaceArrowAt(pt, d, 2, Math.max(5, Math.floor(config.maxLength * 0.8)), false)) {
           break;
         }
       }
@@ -477,7 +477,7 @@ function packArrowsDAG(
   return { arrows };
 }
 
-/** Curated campaign progression — starts welcoming, introduces iconic silhouettes smoothly */
+/** Curated harder campaign progression — dense interlocking silhouettes from the start */
 interface CampaignTemplate {
   shape: ShapeId;
   difficulty: Difficulty;
@@ -489,40 +489,40 @@ interface CampaignTemplate {
 }
 
 const CAMPAIGN_CURATED: CampaignTemplate[] = [
-  // Levels 1-4: Crisp introduction
-  { shape: 'rectangle', difficulty: 'Easy', width: 5, height: 5, minLength: 2, maxLength: 5, turnBias: 0.35 },
-  { shape: 'rectangle', difficulty: 'Easy', width: 6, height: 6, minLength: 3, maxLength: 6, turnBias: 0.4 },
-  { shape: 'rectangle', difficulty: 'Easy', width: 6, height: 7, minLength: 3, maxLength: 7, turnBias: 0.42 },
-  { shape: 'plus', difficulty: 'Easy', width: 9, height: 9, minLength: 3, maxLength: 6, turnBias: 0.42 },
-  // Level 5: First Heart!
-  { shape: 'heart', difficulty: 'Easy', width: 11, height: 10, minLength: 3, maxLength: 7, turnBias: 0.45 },
-  { shape: 'rectangle', difficulty: 'Normal', width: 7, height: 9, minLength: 3, maxLength: 9, turnBias: 0.48 },
-  { shape: 'diamond', difficulty: 'Normal', width: 11, height: 11, minLength: 3, maxLength: 8, turnBias: 0.46 },
-  { shape: 'rectangle', difficulty: 'Normal', width: 8, height: 10, minLength: 4, maxLength: 10, turnBias: 0.5 },
-  { shape: 'leaf', difficulty: 'Normal', width: 13, height: 13, minLength: 3, maxLength: 9, turnBias: 0.48 },
-  { shape: 'star', difficulty: 'Normal', width: 13, height: 13, minLength: 3, maxLength: 8, turnBias: 0.46 },
-  // Levels 11-20: Rich variety & deeper coiling
-  { shape: 'rectangle', difficulty: 'Normal', width: 9, height: 11, minLength: 4, maxLength: 11, turnBias: 0.52 },
-  { shape: 'crown', difficulty: 'Normal', width: 15, height: 11, minLength: 3, maxLength: 9, turnBias: 0.48 },
-  { shape: 'cat', difficulty: 'Normal', width: 13, height: 13, minLength: 3, maxLength: 10, turnBias: 0.5 },
-  { shape: 'rectangle', difficulty: 'Hard', width: 10, height: 12, minLength: 4, maxLength: 13, turnBias: 0.54 },
-  { shape: 'heart', difficulty: 'Hard', width: 17, height: 15, minLength: 4, maxLength: 13, turnBias: 0.52 },
-  { shape: 'tree', difficulty: 'Normal', width: 13, height: 15, minLength: 3, maxLength: 10, turnBias: 0.5 },
-  { shape: 'butterfly', difficulty: 'Hard', width: 17, height: 13, minLength: 3, maxLength: 11, turnBias: 0.52 },
-  { shape: 'rocket', difficulty: 'Hard', width: 13, height: 17, minLength: 4, maxLength: 12, turnBias: 0.52 },
-  { shape: 'moon', difficulty: 'Normal', width: 15, height: 15, minLength: 3, maxLength: 10, turnBias: 0.5 },
-  { shape: 'leaf', difficulty: 'Hard', width: 17, height: 17, minLength: 4, maxLength: 13, turnBias: 0.54 },
-  // Levels 21-30
-  { shape: 'rectangle', difficulty: 'Hard', width: 11, height: 13, minLength: 4, maxLength: 15, turnBias: 0.56 },
-  { shape: 'fish', difficulty: 'Normal', width: 17, height: 12, minLength: 3, maxLength: 11, turnBias: 0.5 },
-  { shape: 'arrow', difficulty: 'Hard', width: 15, height: 17, minLength: 4, maxLength: 13, turnBias: 0.52 },
-  { shape: 'house', difficulty: 'Normal', width: 14, height: 14, minLength: 4, maxLength: 11, turnBias: 0.52 },
-  { shape: 'shield', difficulty: 'Hard', width: 15, height: 17, minLength: 4, maxLength: 14, turnBias: 0.54 },
-  { shape: 'star', difficulty: 'Hard', width: 17, height: 17, minLength: 4, maxLength: 12, turnBias: 0.52 },
-  { shape: 'diamond', difficulty: 'Hard', width: 17, height: 17, minLength: 4, maxLength: 14, turnBias: 0.54 },
-  { shape: 'rectangle', difficulty: 'Master', width: 12, height: 15, minLength: 5, maxLength: 16, turnBias: 0.58 },
-  { shape: 'heart', difficulty: 'Master', width: 21, height: 19, minLength: 4, maxLength: 16, turnBias: 0.55 },
-  { shape: 'leaf', difficulty: 'Master', width: 21, height: 21, minLength: 4, maxLength: 16, turnBias: 0.56 },
+  // Levels 1-4: Challenging warm-up with multi-layer blocks
+  { shape: 'rectangle', difficulty: 'Normal', width: 7, height: 7, minLength: 3, maxLength: 8, turnBias: 0.48 },
+  { shape: 'rectangle', difficulty: 'Normal', width: 8, height: 8, minLength: 3, maxLength: 9, turnBias: 0.52 },
+  { shape: 'plus', difficulty: 'Normal', width: 11, height: 11, minLength: 3, maxLength: 9, turnBias: 0.52 },
+  { shape: 'heart', difficulty: 'Normal', width: 13, height: 12, minLength: 4, maxLength: 10, turnBias: 0.54 },
+  // Levels 5-10: Steep tactical climb into Hard
+  { shape: 'diamond', difficulty: 'Hard', width: 13, height: 13, minLength: 4, maxLength: 11, turnBias: 0.55 },
+  { shape: 'rectangle', difficulty: 'Hard', width: 9, height: 11, minLength: 4, maxLength: 12, turnBias: 0.56 },
+  { shape: 'leaf', difficulty: 'Hard', width: 15, height: 15, minLength: 4, maxLength: 12, turnBias: 0.56 },
+  { shape: 'star', difficulty: 'Hard', width: 15, height: 15, minLength: 4, maxLength: 12, turnBias: 0.56 },
+  { shape: 'crown', difficulty: 'Hard', width: 17, height: 13, minLength: 4, maxLength: 13, turnBias: 0.58 },
+  { shape: 'heart', difficulty: 'Master', width: 17, height: 15, minLength: 4, maxLength: 14, turnBias: 0.58 },
+  // Levels 11-20: Hard & Master interlocking labyrinths
+  { shape: 'rectangle', difficulty: 'Hard', width: 11, height: 13, minLength: 4, maxLength: 14, turnBias: 0.58 },
+  { shape: 'cat', difficulty: 'Hard', width: 15, height: 15, minLength: 4, maxLength: 13, turnBias: 0.58 },
+  { shape: 'butterfly', difficulty: 'Hard', width: 18, height: 14, minLength: 4, maxLength: 14, turnBias: 0.58 },
+  { shape: 'rocket', difficulty: 'Master', width: 15, height: 18, minLength: 4, maxLength: 15, turnBias: 0.6 },
+  { shape: 'heart', difficulty: 'Master', width: 19, height: 17, minLength: 5, maxLength: 16, turnBias: 0.6 },
+  { shape: 'tree', difficulty: 'Hard', width: 15, height: 17, minLength: 4, maxLength: 14, turnBias: 0.58 },
+  { shape: 'moon', difficulty: 'Hard', width: 17, height: 17, minLength: 4, maxLength: 14, turnBias: 0.58 },
+  { shape: 'leaf', difficulty: 'Master', width: 19, height: 19, minLength: 5, maxLength: 16, turnBias: 0.6 },
+  { shape: 'shield', difficulty: 'Master', width: 17, height: 19, minLength: 5, maxLength: 16, turnBias: 0.6 },
+  { shape: 'rectangle', difficulty: 'Master', width: 13, height: 15, minLength: 5, maxLength: 17, turnBias: 0.62 },
+  // Levels 21-30: Elite Master boards
+  { shape: 'fish', difficulty: 'Hard', width: 19, height: 14, minLength: 4, maxLength: 15, turnBias: 0.58 },
+  { shape: 'arrow', difficulty: 'Master', width: 17, height: 19, minLength: 5, maxLength: 16, turnBias: 0.6 },
+  { shape: 'house', difficulty: 'Hard', width: 16, height: 16, minLength: 4, maxLength: 15, turnBias: 0.58 },
+  { shape: 'star', difficulty: 'Master', width: 19, height: 19, minLength: 5, maxLength: 16, turnBias: 0.6 },
+  { shape: 'diamond', difficulty: 'Master', width: 19, height: 19, minLength: 5, maxLength: 17, turnBias: 0.62 },
+  { shape: 'crown', difficulty: 'Master', width: 21, height: 15, minLength: 5, maxLength: 17, turnBias: 0.62 },
+  { shape: 'butterfly', difficulty: 'Master', width: 21, height: 16, minLength: 5, maxLength: 17, turnBias: 0.62 },
+  { shape: 'rectangle', difficulty: 'Master', width: 14, height: 17, minLength: 5, maxLength: 18, turnBias: 0.64 },
+  { shape: 'heart', difficulty: 'Master', width: 22, height: 20, minLength: 5, maxLength: 18, turnBias: 0.64 },
+  { shape: 'leaf', difficulty: 'Master', width: 22, height: 22, minLength: 5, maxLength: 19, turnBias: 0.64 },
 ];
 
 const SHAPE_CYCLE: ShapeId[] = [
@@ -564,15 +564,13 @@ export function getCampaignLevelConfig(levelNumber: number): LevelConfig {
     };
   }
 
-  // Infinite deterministic progression after level 30
+  // Infinite deterministic progression after level 30 (Hard & Master only)
   const shape = SHAPE_CYCLE[(safeLevel - 1) % SHAPE_CYCLE.length];
   const meta = getShapeMeta(shape);
-  const tier = (safeLevel - 1) % 4;
-  const difficulty: Difficulty =
-    tier === 0 ? 'Normal' : tier === 1 || tier === 2 ? 'Hard' : 'Master';
-  const scale = difficulty === 'Normal' ? 0.9 : difficulty === 'Hard' ? 1.05 : 1.18;
-  const width = Math.min(22, Math.max(9, Math.round(meta.defaultSize[0] * scale)));
-  const height = Math.min(22, Math.max(10, Math.round(meta.defaultSize[1] * scale)));
+  const difficulty: Difficulty = safeLevel % 3 === 0 ? 'Hard' : 'Master';
+  const scale = difficulty === 'Hard' ? 1.12 : 1.24;
+  const width = Math.min(23, Math.max(11, Math.round(meta.defaultSize[0] * scale)));
+  const height = Math.min(23, Math.max(12, Math.round(meta.defaultSize[1] * scale)));
 
   return {
     levelNumber: safeLevel,
@@ -582,9 +580,9 @@ export function getCampaignLevelConfig(levelNumber: number): LevelConfig {
     difficulty,
     width,
     height,
-    minLength: difficulty === 'Master' ? 4 : 3,
-    maxLength: difficulty === 'Normal' ? 11 : difficulty === 'Hard' ? 14 : 17,
-    turnBias: difficulty === 'Master' ? 0.58 : 0.52,
+    minLength: difficulty === 'Master' ? 5 : 4,
+    maxLength: difficulty === 'Hard' ? 16 : 19,
+    turnBias: difficulty === 'Master' ? 0.64 : 0.58,
   };
 }
 
@@ -595,21 +593,21 @@ export function createCustomLevelConfig(
 ): LevelConfig {
   const meta = getShapeMeta(shape);
   const scaleMap: Record<Difficulty, number> = {
-    Easy: shape === 'rectangle' ? 0.68 : 0.72,
-    Normal: shape === 'rectangle' ? 0.92 : 0.88,
-    Hard: shape === 'rectangle' ? 1.12 : 1.04,
-    Master: shape === 'rectangle' ? 1.32 : 1.18,
+    Easy: shape === 'rectangle' ? 0.78 : 0.82,
+    Normal: shape === 'rectangle' ? 1.02 : 0.96,
+    Hard: shape === 'rectangle' ? 1.22 : 1.12,
+    Master: shape === 'rectangle' ? 1.42 : 1.26,
   };
 
   const scale = scaleMap[difficulty];
-  const width = Math.min(22, Math.max(5, Math.round(meta.defaultSize[0] * scale)));
-  const height = Math.min(22, Math.max(5, Math.round(meta.defaultSize[1] * scale)));
+  const width = Math.min(23, Math.max(6, Math.round(meta.defaultSize[0] * scale)));
+  const height = Math.min(23, Math.max(6, Math.round(meta.defaultSize[1] * scale)));
 
   const lengthMap: Record<Difficulty, [number, number, number]> = {
-    Easy: [2, 7, 0.42],
-    Normal: [3, 11, 0.5],
-    Hard: [4, 14, 0.54],
-    Master: [4, 18, 0.58],
+    Easy: [3, 9, 0.48],
+    Normal: [4, 13, 0.54],
+    Hard: [4, 16, 0.58],
+    Master: [5, 19, 0.64],
   };
 
   const [minLength, maxLength, turnBias] = lengthMap[difficulty];
